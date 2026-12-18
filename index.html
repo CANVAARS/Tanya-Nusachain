@@ -28,6 +28,9 @@
         a:hover { text-decoration: underline; }
         .btn-download { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; background-color: var(--primary-color); color: #000 !important; border-radius: 8px; font-weight: bold; text-decoration: none; margin-top: 10px; box-shadow: 0 4px 10px rgba(16, 185, 129, 0.3); transition: 0.2s; }
         .btn-download:hover { background-color: #059669; text-decoration: none; transform: translateY(-2px); }
+        .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+        .chip { padding: 6px 12px; border: 1px solid var(--primary-color); border-radius: 999px; font-size: 12px; color: var(--primary-color); background: rgba(16,185,129,0.10); cursor: pointer; user-select: none; }
+        .chip:hover { background: rgba(16,185,129,0.25); }
         code { background-color: #030712; padding: 2px 6px; border-radius: 4px; font-family: monospace; color: #6ee7b7; border: 1px solid #1f2937;}
     </style>
 </head>
@@ -35,13 +38,13 @@
 
     <header>
         <h1>Tanya<span>Nusa🙋‍♂️</span></h1>
-        <p>Powered by Nusachain & Kumpulan Doa</p>
+        <p>Chatbot Explorer Nusachain &amp; Kumpulan Doa</p>
     </header>
 
     <div class="chat-container" id="chat-box">
         <div class="message ai">
             <strong>Tanya Nusa 🙋‍♂️:</strong><br>
-            Halo! Saya siap menjawab semua pertanyaan terkait Nusacoin serta membagikan panduan Doa sehari-hari.<br><br>Coba tanyakan:<br>- <em>"Gimana cara mining NUX?"</em><br>- <em>"Berapa harga NUX sekarang?"</em><br>- <em>"Media List"</em><br>- <em>"Amaliyah NU"</em><br>- <em>"Hadis Qudsi : Nasihat Ke-1 s/d Nasihat Ke-38"</em><br>- <em>"Menemukan data blockchain : (mis. "apakah pada block 73443 ada data OP_RETURN?", "cek op_return block 11")"</em>
+            Halo! Saya siap menjawab semua pertanyaan terkait Nusacoin serta membagikan panduan Doa sehari-hari.<br><br>Coba tanyakan:<br><div class="chips"><span class="chip" onclick="quickAsk('status jaringan sekarang')">📊 Status jaringan</span><span class="chip" onclick="quickAsk('block terbaru')">🧱 Block terbaru</span><span class="chip" onclick="quickAsk('cek mempool')">⏳ Mempool</span><span class="chip" onclick="quickAsk('apa itu UTXO')">❓ Apa itu UTXO</span></div>- <em>"Tempel alamat (nu1q… / N…) untuk cek saldo &amp; UTXO"</em><br>- <em>"Tempel TXID untuk cek status transaksi"</em><br>- <em>"Gimana cara mining NUX?"</em><br>- <em>"Berapa harga NUX sekarang?"</em><br>- <em>"Media List"</em><br>- <em>"Amaliyah NU"</em><br>- <em>"Hadis Qudsi : Nasihat Ke-1 s/d Nasihat Ke-38"</em><br>- <em>"Menemukan data blockchain : (mis. "apakah pada block 73443 ada data OP_RETURN?", "cek op_return block 11")"</em>
         </div>
     </div>
 
@@ -56,6 +59,21 @@
 
         // DATABASE PENCARIAN TEKS PENUH (NUSACOIN + DOA LENGKAP)
         const db = [
+            {
+                id: "glosarium_utxo",
+                text: "<strong>UTXO</strong> (Unspent Transaction Output) adalah \"keping uang\" yang belum dibelanjakan. Saldo wallet = jumlah semua UTXO milik alamat Anda. Saat mengirim NUX, satu atau beberapa UTXO dipakai habis, lalu sisanya kembali ke Anda sebagai UTXO baru (kembalian). Tempel alamat Anda di chat ini untuk melihat jumlah UTXO-nya.",
+                corpus: "apa itu utxo unspent output keping kembalian change saldo pengertian arti"
+            },
+            {
+                id: "glosarium_wif_seed",
+                text: "<strong>Seed phrase</strong> adalah 12/24 kata cadangan wallet, sedangkan <strong>WIF</strong> adalah format private key satu alamat. Keduanya adalah kunci penuh atas dana Anda. <strong>Jangan pernah membagikannya</strong> kepada siapa pun, termasuk ke chatbot ini. Untuk cek saldo cukup gunakan alamat publik.",
+                corpus: "apa itu wif seed phrase private key kunci privat mnemonic kata pemulihan backup pengertian arti"
+            },
+            {
+                id: "glosarium_mempool",
+                text: "<strong>Mempool</strong> adalah ruang tunggu transaksi yang sudah disiarkan tetapi belum masuk ke block. Setelah penambang memasukkannya ke block, transaksi berstatus terkonfirmasi. Ketik <em>\"cek mempool\"</em> untuk melihat jumlah transaksi yang sedang menunggu.",
+                corpus: "apa itu mempool unconfirmed antrian antrean menunggu konfirmasi pending pengertian arti"
+            },
             {
                 id: "general_web_wallet",
                 text: "Nusacoin (NUX) adalah blockchain publik terdesentralisasi. Informasi lengkap, visi proyek, dan opsi unduhan dompet ada di website resmi kami:<br>• <strong><a href='https://nusacoin.org' target='_blank' rel='noopener'>nusacoin.org</a></strong><br>• <strong><a href='https://nusacoin.site' target='_blank' rel='noopener'>nusacoin.site</a></strong><br>• <strong><a href='https://nusachain.site' target='_blank' rel='noopener'>nusachain.site</a></strong>",
@@ -629,6 +647,248 @@
             }
         ];
 
+        // =====================================================================
+        // MODUL CHATBOT EXPLORER (v2.0)
+        // Data selalu diambil langsung dari API explorer/API Nusacoin, bukan dari
+        // "ingatan" AI. Chatbot hanya MEMBACA data: tidak pernah meminta WIF/seed.
+        // =====================================================================
+        const EXPLORER = "https://explorer.nusacoin.org";
+        const NUXAPI = "https://api.nusacoin.org";
+        // Opsional: URL proxy AI (mis. Google Apps Script) untuk merangkum hasil dengan bahasa natural.
+        // Proxy menerima POST JSON {question, kind, data} dan membalas {answer}. Kosongkan untuk mode tanpa AI.
+        const AI_PROXY_URL = "";
+
+        function esc(s) {
+            return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        }
+        function fmtNum(n, d = 8) {
+            const x = Number(n);
+            if (!isFinite(x)) return esc(n);
+            return x.toLocaleString('id-ID', { maximumFractionDigits: d });
+        }
+        function fmtTime(unix) {
+            if (!unix) return '-';
+            return new Date(unix * 1000).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+        }
+        function shortHash(h) { return h.length > 20 ? h.slice(0, 10) + '…' + h.slice(-8) : h; }
+        function fmtHashrate(h) {
+            let x = Number(h); if (!isFinite(x)) return '-';
+            const u = ['H/s','KH/s','MH/s','GH/s','TH/s','PH/s']; let i = 0;
+            while (x >= 1000 && i < u.length - 1) { x /= 1000; i++; }
+            return x.toLocaleString('id-ID', { maximumFractionDigits: 2 }) + ' ' + u[i];
+        }
+        function linkBtn(href, label) {
+            return `<a href="${esc(href)}" class="btn-explorer" target="_blank" rel="noopener"><i class="fa-solid fa-magnifying-glass"></i> ${label}</a>`;
+        }
+        async function getJson(url, ms = 12000) {
+            const ctl = new AbortController();
+            const t = setTimeout(() => ctl.abort(), ms);
+            try {
+                const r = await fetch(url, { signal: ctl.signal });
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                const txt = await r.text();
+                try { return JSON.parse(txt); } catch (e) { return txt.trim(); }
+            } finally { clearTimeout(t); }
+        }
+        function corsHint(e) {
+            return `⚠️ Gagal mengambil data dari server: ${esc(e.message)}.<br><br><em>Kemungkinan penyebab: server belum mengizinkan CORS dari domain ini, atau jaringan sedang terganggu. Anda bisa cek manual di <a href="${EXPLORER}" target="_blank" rel="noopener">explorer.nusacoin.org</a>.</em>`;
+        }
+
+        // ---------- Penjaga keamanan: jangan pernah terima WIF / seed phrase ----------
+        function detectSecret(text) {
+            const t = text.trim();
+            const words = t.toLowerCase().split(/\s+/);
+            const isSeed = (words.length === 12 || words.length === 15 || words.length === 18 || words.length === 24) && words.every(w => /^[a-z]{3,8}$/.test(w));
+            const isWif = /\b[1-9A-HJ-NP-Za-km-z]{51,52}\b/.test(t);
+            if (isSeed || isWif) {
+                return `🚫 <strong>Jangan tempel seed phrase atau private key (WIF) di sini.</strong><br><br>Pesan Anda tidak saya proses dan tidak dikirim ke mana pun. Siapa pun yang memegang kunci itu bisa mengambil seluruh saldo Anda. Jika sudah terlanjur terbagi, segera pindahkan dana ke wallet baru.<br><br>Untuk mengecek saldo cukup tempel <strong>alamat</strong> (nu1q… atau N…) saja.`;
+            }
+            return null;
+        }
+
+        // ---------- Deteksi maksud pertanyaan seputar chain ----------
+        function detectChainIntent(text) {
+            const lower = text.toLowerCase();
+            const hash = text.match(/\b[0-9a-fA-F]{64}\b/);
+            if (hash) return { type: 'hash', v: hash[0].toLowerCase() };
+            const bech = text.match(/\bnu1[a-z0-9]{20,90}\b/i);
+            if (bech) return { type: 'address', v: bech[0].toLowerCase() };
+            const b58 = text.match(/\bN[1-9A-HJ-NP-Za-km-z]{25,34}\b/);
+            if (b58) return { type: 'address', v: b58[0] };
+
+            if (/op[\s_]*return/.test(lower) && /\d+/.test(lower)) return null; // ditangani rute OP_RETURN lama
+
+            const blk = lower.match(/\b(?:block|blok)\s*(?:ke-?|nomor|no\.?|#)?\s*(\d{1,9})\b/);
+            if (blk) return { type: 'block', v: blk[1] };
+            if (/(block|blok)\s*(terbaru|terakhir|latest)|latest block|tinggi\s*(block|blok)|block height|jumlah\s*(block|blok)/.test(lower)) return { type: 'latest' };
+            if (/mempool|unconfirmed|belum\s*(terkonfirmasi|konfirmasi)|antrian\s*transaksi|antrean\s*transaksi/.test(lower) && !/apa itu|pengertian|jelaskan/.test(lower)) return { type: 'mempool' };
+            if (/(difficulty|hashrate|kesulitan|status jaringan|info jaringan|stat jaringan)/.test(lower) && /(berapa|saat ini|sekarang|terkini|current|now|cek|status|info)/.test(lower)) return { type: 'stats' };
+            return null;
+        }
+
+        // ---------- Ringkasan opsional via AI proxy ----------
+        async function aiExplain(question, kind, data) {
+            if (!AI_PROXY_URL) return '';
+            try {
+                const r = await fetch(AI_PROXY_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ question, kind, data })
+                });
+                const j = await r.json();
+                if (j && j.answer) return `<br><br><em style="color:#9ca3af">🤖 Penjelasan AI:</em><br>${esc(j.answer).replace(/\n/g, '<br>')}<br><small style="color:#9ca3af">Angka di atas diambil langsung dari blockchain; penjelasan AI bisa keliru.</small>`;
+            } catch (e) { /* abaikan, tampilkan data apa adanya */ }
+            return '';
+        }
+
+        // ---------- Pengambil data ----------
+        async function chainHandle(intent, question) {
+            try {
+                if (intent.type === 'hash') return await chainHash(intent.v, question);
+                if (intent.type === 'address') return await chainAddress(intent.v, question);
+                if (intent.type === 'block') return await chainBlock(intent.v, question);
+                if (intent.type === 'latest') return await chainLatest(question);
+                if (intent.type === 'mempool') return await chainMempool(question);
+                if (intent.type === 'stats') return await chainStats(question);
+            } catch (e) { return corsHint(e); }
+            return fallbackResponse();
+        }
+
+        async function chainHash(h, question) {
+            // 1) coba sebagai transaksi, 2) jika gagal coba sebagai block hash
+            let tx = null;
+            try { tx = await getJson(`${EXPLORER}/api/getrawtransaction?txid=${h}&decrypt=1`); } catch (e) { tx = null; }
+            if (tx && typeof tx === 'object' && (tx.vout || tx.txid)) {
+                const vout = tx.vout || [], vin = tx.vin || [];
+                const total = vout.reduce((a, v) => a + (Number(v.value) || 0), 0);
+                const conf = tx.confirmations || 0;
+                const coinbase = vin.some(v => v.coinbase);
+                const status = conf > 0 ? `✅ <strong>Terkonfirmasi</strong> (${fmtNum(conf, 0)} konfirmasi)` : `⏳ <strong>Belum terkonfirmasi</strong> (menunggu di mempool)`;
+                let html = `Transaksi <code>${esc(shortHash(h))}</code><br><br>${status}<br>`;
+                html += `• Waktu: ${fmtTime(tx.time || tx.blocktime)}<br>`;
+                html += `• Total output: <strong>${fmtNum(total)} NUX</strong><br>`;
+                html += `• ${vin.length} input, ${vout.length} output${coinbase ? ' (transaksi coinbase / hadiah blok)' : ''}<br>`;
+                const ops = vout.filter(v => ((v.scriptPubKey && v.scriptPubKey.asm) || '').includes('OP_RETURN'));
+                if (ops.length) {
+                    html += `• 📎 Mengandung <strong>${ops.length}</strong> data OP_RETURN`;
+                    const asm = ops[0].scriptPubKey.asm.replace('OP_RETURN', '').trim();
+                    const hex = asm.split(/\s+/)[0] || '';
+                    if (/^[0-9a-fA-F]+$/.test(hex) && hex.length >= 8) {
+                        let head = '';
+                        for (let i = 0; i < Math.min(hex.length, 16); i += 2) {
+                            const c = parseInt(hex.substr(i, 2), 16);
+                            head += (c >= 32 && c < 127) ? String.fromCharCode(c) : '';
+                        }
+                        if (head) html += ` (header: <code>${esc(head)}</code>)`;
+                    }
+                    html += `<br>`;
+                }
+                if (tx.blockhash) html += `• Block: <code>${esc(shortHash(tx.blockhash))}</code><br>`;
+                html += `<br>${linkBtn(`${EXPLORER}/tx/${h}`, 'Lihat Transaksi di Explorer')}`;
+                return html + await aiExplain(question, 'tx', { txid: h, confirmations: conf, total, inputs: vin.length, outputs: vout.length, opReturn: ops.length });
+            }
+            // block hash?
+            let blk = null;
+            try { blk = await getJson(`${EXPLORER}/api/getblock?hash=${h}`); } catch (e) { blk = null; }
+            if (blk && typeof blk === 'object' && blk.tx) return blockHtml(blk, h, question);
+            return `❌ Hash <code>${esc(shortHash(h))}</code> tidak ditemukan sebagai transaksi maupun block.<br><br>Jika transaksi baru dikirim, tunggu beberapa saat lalu coba lagi.`;
+        }
+
+        async function blockHtml(b, hash, question) {
+            let html = `<strong>Block ${fmtNum(b.height, 0)}</strong><br>`;
+            html += `• Waktu: ${fmtTime(b.time)}<br>`;
+            html += `• Jumlah transaksi: <strong>${(b.tx || []).length}</strong><br>`;
+            if (b.size) html += `• Ukuran: ${fmtNum(b.size, 0)} byte<br>`;
+            if (b.difficulty) html += `• Difficulty: ${fmtNum(b.difficulty, 4)}<br>`;
+            if (b.confirmations !== undefined) html += `• Konfirmasi: ${fmtNum(b.confirmations, 0)}<br>`;
+            html += `• Hash: <code>${esc(shortHash(hash))}</code><br><br>${linkBtn(`${EXPLORER}/block/${hash}`, 'Lihat Block di Explorer')}`;
+            return html + await aiExplain(question, 'block', { height: b.height, time: b.time, txCount: (b.tx || []).length });
+        }
+
+        async function chainBlock(height, question) {
+            const hash = String(await getJson(`${EXPLORER}/api/getblockhash?index=${height}`)).trim();
+            if (hash.length < 60 || hash.toLowerCase().includes('error')) return `❌ Block ${esc(height)} tidak ditemukan.`;
+            const b = await getJson(`${EXPLORER}/api/getblock?hash=${hash}`);
+            return blockHtml(b, hash, question);
+        }
+
+        async function chainLatest(question) {
+            const n = Number(await getJson(`${EXPLORER}/api/getblockcount`));
+            if (!isFinite(n)) return '⚠️ Tinggi block belum bisa dibaca dari server.';
+            return await chainBlock(String(n), question);
+        }
+
+        async function chainAddress(addr, question) {
+            let info = null;
+            try { info = await getJson(`${EXPLORER}/ext/getaddress/${addr}`); } catch (e) { info = null; }
+            let balance = null;
+            if (info && typeof info === 'object' && info.balance !== undefined) balance = info.balance;
+            else {
+                try { const b = await getJson(`${EXPLORER}/ext/getbalance/${addr}`); if (b !== '' && !isNaN(Number(b))) balance = b; } catch (e) {}
+            }
+            if (balance === null && (!info || info.error)) {
+                return `❌ Alamat <code>${esc(shortHash(addr))}</code> belum ditemukan atau belum memiliki riwayat transaksi.<br><br>${linkBtn(`${EXPLORER}/address/${addr}`, 'Cek di Explorer')}`;
+            }
+            // UTXO: coba beberapa bentuk endpoint api.nusacoin.org (format respons ditangani secara longgar)
+            let utxoCount = null, utxoTotal = null;
+            const cands = [`${NUXAPI}/utxos/${addr}`, `${NUXAPI}/utxos?address=${addr}`, `${NUXAPI}/unspent/${addr}`, `${NUXAPI}/unspent?address=${addr}`];
+            for (const u of cands) {
+                try {
+                    let d = await getJson(u, 8000);
+                    if (d && !Array.isArray(d) && typeof d === 'object') d = d.utxos || d.unspent || d.result || d.data || null;
+                    if (Array.isArray(d)) {
+                        utxoCount = d.length;
+                        utxoTotal = d.reduce((a, x) => {
+                            const v = x.value !== undefined ? x.value : (x.amount !== undefined ? x.amount : 0);
+                            return a + Number(v || 0);
+                        }, 0);
+                        break;
+                    }
+                } catch (e) { /* coba kandidat berikutnya */ }
+            }
+            let html = `Alamat <code>${esc(shortHash(addr))}</code><br><br>`;
+            html += `💰 Saldo: <strong>${fmtNum(balance)} NUX</strong><br>`;
+            if (info && info.received !== undefined) html += `• Total diterima: ${fmtNum(info.received)} NUX<br>`;
+            if (info && info.sent !== undefined) html += `• Total dikirim: ${fmtNum(info.sent)} NUX<br>`;
+            if (utxoCount !== null) html += `• UTXO belum dibelanjakan: <strong>${fmtNum(utxoCount, 0)}</strong> buah<br>`;
+            if (info && Array.isArray(info.last_txs)) html += `• Riwayat tercatat: ${info.last_txs.length} transaksi terakhir<br>`;
+            html += `<br>${linkBtn(`${EXPLORER}/address/${addr}`, 'Lihat Riwayat Lengkap di Explorer')}`;
+            return html + await aiExplain(question, 'address', { balance, received: info && info.received, sent: info && info.sent, utxoCount });
+        }
+
+        async function chainMempool(question) {
+            let d = await getJson(`${NUXAPI}/mempool`);
+            let list = null;
+            if (Array.isArray(d)) list = d;
+            else if (d && typeof d === 'object') list = d.txs || d.tx || d.transactions || d.result || (Object.keys(d).length && !d.error ? Object.keys(d) : []);
+            if (!Array.isArray(list)) return '⚠️ Format data mempool tidak dikenali.';
+            let html = list.length === 0
+                ? `✅ <strong>Mempool kosong.</strong> Tidak ada transaksi yang menunggu konfirmasi saat ini.`
+                : `⏳ Ada <strong>${list.length}</strong> transaksi unconfirmed di mempool, menunggu masuk block berikutnya.`;
+            html += `<br><br>${linkBtn(EXPLORER, 'Buka Explorer')}`;
+            return html + await aiExplain(question, 'mempool', { count: list.length });
+        }
+
+        async function chainStats(question) {
+            const r = await Promise.allSettled([
+                getJson(`${EXPLORER}/api/getblockcount`),
+                getJson(`${EXPLORER}/api/getdifficulty`),
+                getJson(`${EXPLORER}/api/getnetworkhashps`),
+                getJson(`${EXPLORER}/api/getconnectioncount`)
+            ]);
+            const v = r.map(x => x.status === 'fulfilled' ? x.value : null);
+            if (v.every(x => x === null)) return corsHint(new Error('semua endpoint gagal'));
+            let html = `📊 <strong>Status jaringan Nusacoin saat ini</strong><br>`;
+            if (v[0] !== null) html += `• Tinggi block: <strong>${fmtNum(v[0], 0)}</strong><br>`;
+            if (v[1] !== null) html += `• Difficulty: <strong>${fmtNum(v[1], 4)}</strong><br>`;
+            if (v[2] !== null) html += `• Hashrate jaringan: <strong>${fmtHashrate(v[2])}</strong><br>`;
+            if (v[3] !== null) html += `• Koneksi node: ${fmtNum(v[3], 0)}<br>`;
+            html += `<br>${linkBtn(EXPLORER, 'Buka Explorer')}`;
+            return html + await aiExplain(question, 'stats', { height: v[0], difficulty: v[1], hashrate: v[2] });
+        }
+
+        function quickAsk(text) { userInput.value = text; sendMessage(); }
+
         function handleKeyPress(event) {
             if (event.key === 'Enter') sendMessage();
         }
@@ -637,8 +897,26 @@
             const text = userInput.value.trim();
             if (text === '') return;
 
+            // --- GUARD: jangan pernah tampilkan/proses WIF atau seed phrase ---
+            const secretWarn = detectSecret(text);
+            if (secretWarn) {
+                userInput.value = '';
+                appendMessage('TANYA NUSA 🙋‍♂️', secretWarn, 'ai');
+                return;
+            }
+
             appendMessage('Anda', text, 'user');
             userInput.value = '';
+
+            // --- ROUTING EXPLORER: alamat, TXID/hash, block, status jaringan, mempool ---
+            const chainIntent = detectChainIntent(text);
+            if (chainIntent) {
+                const lid = appendMessage('TANYA NUSA 🙋‍♂️', '<span style="color:#10b981; font-style:italic;">Mengambil data langsung dari blockchain Nusachain...</span>', 'ai');
+                const rep = await chainHandle(chainIntent, text);
+                document.getElementById(lid).innerHTML = `<strong>Tanya Nusa 🙋‍♂️:</strong><br>${rep}`;
+                chatBox.scrollTop = chatBox.scrollHeight;
+                return;
+            }
 
             // --- ROUTING: Cek dulu apakah ini pertanyaan OP_RETURN pada block tertentu ---
             const blockHeight = extractOpReturnBlockQuery(text);
