@@ -28,6 +28,9 @@
         a:hover { text-decoration: underline; }
         .btn-download { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; background-color: var(--primary-color); color: #000 !important; border-radius: 8px; font-weight: bold; text-decoration: none; margin-top: 10px; box-shadow: 0 4px 10px rgba(16, 185, 129, 0.3); transition: 0.2s; }
         .btn-download:hover { background-color: #059669; text-decoration: none; transform: translateY(-2px); }
+        .img-card { margin: 10px 0; padding: 8px; background: rgba(0,0,0,0.25); border: 1px solid #1f2937; border-radius: 10px; }
+        .img-card img { max-width: 100%; max-height: 420px; border-radius: 8px; display: block; margin-bottom: 6px; }
+        .img-card small { color: var(--text-muted); }
         .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
         .chip { padding: 6px 12px; border: 1px solid var(--primary-color); border-radius: 999px; font-size: 12px; color: var(--primary-color); background: rgba(16,185,129,0.10); cursor: pointer; user-select: none; }
         .chip:hover { background: rgba(16,185,129,0.25); }
@@ -44,7 +47,7 @@
     <div class="chat-container" id="chat-box">
         <div class="message ai">
             <strong>Tanya Nusa 🙋‍♂️:</strong><br>
-            Halo! Saya siap menjawab semua pertanyaan terkait Nusacoin serta membagikan panduan Doa sehari-hari.<br><br>Coba tanyakan:<br><div class="chips"><span class="chip" onclick="quickAsk('status jaringan sekarang')">📊 Status jaringan</span><span class="chip" onclick="quickAsk('block terbaru')">🧱 Block terbaru</span><span class="chip" onclick="quickAsk('cek mempool')">⏳ Mempool</span><span class="chip" onclick="quickAsk('apa itu UTXO')">❓ Apa itu UTXO</span></div>- <em>"Tempel alamat (nu1q… / N…) untuk cek saldo &amp; UTXO"</em><br>- <em>"Tempel TXID untuk cek status transaksi"</em><br>- <em>"Gimana cara mining NUX?"</em><br>- <em>"Berapa harga NUX sekarang?"</em><br>- <em>"Media List"</em><br>- <em>"Amaliyah NU"</em><br>- <em>"Hadis Qudsi : Nasihat Ke-1 s/d Nasihat Ke-38"</em><br>- <em>"Menemukan data blockchain : (mis. "apakah pada block 73443 ada data OP_RETURN?", "cek op_return block 11")"</em>
+            Halo! Saya siap menjawab semua pertanyaan terkait Nusacoin serta membagikan panduan Doa sehari-hari.<br><br>Coba tanyakan:<br><div class="chips"><span class="chip" onclick="quickAsk('status jaringan sekarang')">📊 Status jaringan</span><span class="chip" onclick="quickAsk('block terbaru')">🧱 Block terbaru</span><span class="chip" onclick="quickAsk('cek mempool')">⏳ Mempool</span><span class="chip" onclick="quickAsk('apa itu UTXO')">❓ Apa itu UTXO</span><span class="chip" onclick="quickAsk('cari gambar di block terbaru')">🖼️ Cari gambar</span></div>- <em>"Cari gambar di block 734" atau "gambar block 700 sampai 740"</em><br>- <em>"Tempel alamat (nu1q… / N…) untuk cek saldo &amp; UTXO"</em><br>- <em>"Tempel TXID untuk cek status transaksi"</em><br>- <em>"Gimana cara mining NUX?"</em><br>- <em>"Berapa harga NUX sekarang?"</em><br>- <em>"Media List"</em><br>- <em>"Amaliyah NU"</em><br>- <em>"Hadis Qudsi : Nasihat Ke-1 s/d Nasihat Ke-38"</em><br>- <em>"Menemukan data blockchain : (mis. "apakah pada block 73443 ada data OP_RETURN?", "cek op_return block 11")"</em>
         </div>
     </div>
 
@@ -654,6 +657,8 @@
         // =====================================================================
         const EXPLORER = "https://explorer.nusacoin.org";
         const NUXAPI = "https://api.nusacoin.org";
+        // Cadangan: jika api.nusacoin.org gagal terhubung, otomatis pakai API Taobot (format respons sama)
+        const NUXAPI_BACKUP = "https://apinusa.taobot.org";
         // Opsional: URL proxy AI (mis. Google Apps Script) untuk merangkum hasil dengan bahasa natural.
         // Proxy menerima POST JSON {question, kind, data} dan membalas {answer}. Kosongkan untuk mode tanpa AI.
         const AI_PROXY_URL = "";
@@ -680,7 +685,7 @@
         function linkBtn(href, label) {
             return `<a href="${esc(href)}" class="btn-explorer" target="_blank" rel="noopener"><i class="fa-solid fa-magnifying-glass"></i> ${label}</a>`;
         }
-        async function getJson(url, ms = 12000) {
+        async function fetchJsonOnce(url, ms) {
             const ctl = new AbortController();
             const t = setTimeout(() => ctl.abort(), ms);
             try {
@@ -689,6 +694,19 @@
                 const txt = await r.text();
                 try { return JSON.parse(txt); } catch (e) { return txt.trim(); }
             } finally { clearTimeout(t); }
+        }
+        async function getJson(url, ms = 12000) {
+            try {
+                return await fetchJsonOnce(url, ms);
+            } catch (e) {
+                // Gagal terhubung ke API Nusacoin -> coba API Taobot dengan path yang sama
+                if (url.startsWith(NUXAPI)) {
+                    const backupUrl = NUXAPI_BACKUP + url.slice(NUXAPI.length);
+                    console.warn('API Nusacoin gagal (' + e.message + '), beralih ke API Taobot:', backupUrl);
+                    return await fetchJsonOnce(backupUrl, ms);
+                }
+                throw e;
+            }
         }
         function corsHint(e) {
             return `⚠️ Gagal mengambil data dari server: ${esc(e.message)}.<br><br><em>Kemungkinan penyebab: server belum mengizinkan CORS dari domain ini, atau jaringan sedang terganggu. Anda bisa cek manual di <a href="${EXPLORER}" target="_blank" rel="noopener">explorer.nusacoin.org</a>.</em>`;
@@ -709,6 +727,19 @@
         // ---------- Deteksi maksud pertanyaan seputar chain ----------
         function detectChainIntent(text) {
             const lower = text.toLowerCase();
+            // --- pencarian gambar OP_RETURN (didahulukan, perlu penunjuk lokasi) ---
+            if (/\b(gambar|foto|image|images|img|picture|pic)\b/.test(lower)) {
+                const h64 = text.match(/\b[0-9a-fA-F]{64}\b/);
+                if (h64) return { type: 'images', spec: { kind: 'tx', id: h64[0].toLowerCase() } };
+                const ad = text.match(/\bnu1[a-z0-9]{20,90}\b/i) || text.match(/\bN[1-9A-HJ-NP-Za-km-z]{25,34}\b/);
+                if (ad) return { type: 'images', spec: { kind: 'addr', addr: /^nu1/i.test(ad[0]) ? ad[0].toLowerCase() : ad[0] } };
+                const rg = lower.match(/(?:block|blok)\s*(?:ke-?|nomor|no\.?|#)?\s*(\d{1,9})\s*(?:-|–|—|s\/d|sd|sampai|hingga|to)\s*(?:(?:block|blok)\s*)?(\d{1,9})/);
+                if (rg) return { type: 'images', spec: { kind: 'range', a: Number(rg[1]), z: Number(rg[2]) } };
+                const sb = lower.match(/\b(?:block|blok)\s*(?:ke-?|nomor|no\.?|#)?\s*(\d{1,9})\b/);
+                if (sb) return { type: 'images', spec: { kind: 'range', a: Number(sb[1]), z: Number(sb[1]) } };
+                if (/(terbaru|terakhir|latest|baru)/.test(lower) && /(block|blok|chain)/.test(lower)) return { type: 'images', spec: { kind: 'latest' } };
+                if (/(blockchain|on-?chain|op[\s_]*return|inject|nusachain|nusacoin)/.test(lower) && /(cari|temukan|tampilkan|lihat|tunjukkan|search|find|show)/.test(lower)) return { type: 'images_help' };
+            }
             const hash = text.match(/\b[0-9a-fA-F]{64}\b/);
             if (hash) return { type: 'hash', v: hash[0].toLowerCase() };
             const bech = text.match(/\bnu1[a-z0-9]{20,90}\b/i);
@@ -742,8 +773,10 @@
         }
 
         // ---------- Pengambil data ----------
-        async function chainHandle(intent, question) {
+        async function chainHandle(intent, question, onProgress) {
             try {
+                if (intent.type === 'images') return await chainImages(intent.spec, onProgress);
+                if (intent.type === 'images_help') return imagesHelp();
                 if (intent.type === 'hash') return await chainHash(intent.v, question);
                 if (intent.type === 'address') return await chainAddress(intent.v, question);
                 if (intent.type === 'block') return await chainBlock(intent.v, question);
@@ -861,12 +894,15 @@
             let list = null;
             if (Array.isArray(d)) list = d;
             else if (d && typeof d === 'object') list = d.txs || d.tx || d.transactions || d.result || (Object.keys(d).length && !d.error ? Object.keys(d) : []);
-            if (!Array.isArray(list)) return '⚠️ Format data mempool tidak dikenali.';
-            let html = list.length === 0
+            let mpCount = null;
+            if (!Array.isArray(list) && list && typeof list === 'object' && isFinite(Number(list.size))) mpCount = Number(list.size);
+            if (!Array.isArray(list) && mpCount === null) return '⚠️ Format data mempool tidak dikenali.';
+            if (mpCount === null) mpCount = list.length;
+            let html = mpCount === 0
                 ? `✅ <strong>Mempool kosong.</strong> Tidak ada transaksi yang menunggu konfirmasi saat ini.`
-                : `⏳ Ada <strong>${list.length}</strong> transaksi unconfirmed di mempool, menunggu masuk block berikutnya.`;
+                : `⏳ Ada <strong>${mpCount}</strong> transaksi unconfirmed di mempool, menunggu masuk block berikutnya.`;
             html += `<br><br>${linkBtn(EXPLORER, 'Buka Explorer')}`;
-            return html + await aiExplain(question, 'mempool', { count: list.length });
+            return html + await aiExplain(question, 'mempool', { count: mpCount });
         }
 
         async function chainStats(question) {
@@ -885,6 +921,222 @@
             if (v[3] !== null) html += `• Koneksi node: ${fmtNum(v[3], 0)}<br>`;
             html += `<br>${linkBtn(EXPLORER, 'Buka Explorer')}`;
             return html + await aiExplain(question, 'stats', { height: v[0], difficulty: v[1], hashrate: v[2] });
+        }
+
+        // =====================================================================
+        // MODUL PENCARI GAMBAR OP_RETURN (diport dari Detektif.html)
+        // Menelusuri block / transaksi / alamat, merangkai potongan data
+        // (GB1, NX, atau rantai base64) lalu menampilkannya sebagai gambar.
+        // =====================================================================
+        const ImgFinder = (() => {
+            const B62 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+            const MAGIC = ['/9j/', 'iVBOR', 'UklGR', 'R0lGOD', 'JVBER'];
+            const FMT = [['pdf', 'PDF1', 7], ['pdf', 'WPIN', 7], ['img', 'GB1', 7], ['img', 'NX', 8]];
+            const B64 = /^[A-Za-z0-9+/]+={0,2}$/;
+            const MAX_BLOCKS = 100, MAX_ADDR_TX = 300, MAX_FILL_TX = 400;
+
+            const dn = s => { let v = 0; for (const ch of s) { const k = B62.indexOf(ch); if (k < 0) return NaN; v = v * 62 + k; } return v; };
+            const hexb = h => { const u = new Uint8Array(h.length >> 1); for (let i = 0; i < u.length; i++) u[i] = parseInt(h.substr(i * 2, 2), 16); return u; };
+
+            async function jget(u) { const r = await fetch(u); if (!r.ok) throw Error('explorer HTTP ' + r.status); return r.json(); }
+            async function blockHash(h) {
+                const r = await fetch(`${EXPLORER}/api/getblockhash?index=${h}`);
+                if (!r.ok) throw Error(`getblockhash HTTP ${r.status} (tinggi ${h})`);
+                const t = (await r.text()).trim(); let v = t;
+                try { const j = JSON.parse(t); v = typeof j === 'string' ? j : (j.result || j.hash || t); } catch (e) {}
+                v = String(v).replace(/"/g, '');
+                if (!/^[0-9a-f]{64}$/i.test(v)) throw Error(`Block tinggi ${h} tidak ditemukan.`);
+                return v;
+            }
+            async function blockTxs(bh) {
+                const j = await jget(`${EXPLORER}/api/getblock?hash=${bh}`), B = j.result || j;
+                return (B.tx || []).map(x => typeof x === 'string' ? x : x.txid).filter(Boolean);
+            }
+            async function getTx(id) {
+                let e;
+                for (let t = 0; t < 3; t++) {
+                    try { const j = await jget(`${EXPLORER}/api/getrawtransaction?txid=${id}&decrypt=1`); return j.result || j; }
+                    catch (x) { e = x; await new Promise(r => setTimeout(r, 600 * (t + 1))); }
+                }
+                throw e;
+            }
+            function opdata(o) {
+                const sp = o.scriptPubKey || {}, h = sp.hex;
+                if (!h || h.slice(0, 2) !== '6a') { const m = /^OP_RETURN\s+([0-9a-f]+)/i.exec(sp.asm || ''); return m ? hexb(m[1]) : null; }
+                const op = parseInt(h.substr(2, 2), 16); let l, p;
+                if (op < 0x4c) { l = op; p = 4; }
+                else if (op === 0x4c) { l = parseInt(h.substr(4, 2), 16); p = 6; }
+                else if (op === 0x4d) { l = parseInt(h.substr(4, 2), 16) + parseInt(h.substr(6, 2), 16) * 256; p = 8; }
+                else return null;
+                return hexb(h.substr(p, l * 2));
+            }
+            const newState = () => ({ SES: {}, RAW: {}, SCANNED: new Set(), FAIL: 0, LAST: '' });
+
+            function proc(st, t) {
+                const prev = (t.vin || []).map(v => v.txid).filter(Boolean);
+                for (const o of t.vout || []) {
+                    const u = opdata(o); if (!u || !u.length) continue;
+                    const s = new TextDecoder('latin1').decode(u); let hit = false;
+                    for (const [k, pre, il] of FMT) {
+                        if (!s.startsWith(pre)) continue;
+                        const m = new RegExp('^' + pre + '(.{' + il + '})(.{3})(.{3})([A-Za-z0-9+/=]+)$').exec(s); if (!m) continue;
+                        const i = dn(m[2]), n = dn(m[3]); if (!(n > 0 && i < n)) continue;
+                        const key = pre + ':' + m[1];
+                        const S = st.SES[key] || (st.SES[key] = { k, pre, sid: m[1], n, p: {}, blocks: new Set() });
+                        S.p[i] = m[4]; if (t.blockhash) S.blocks.add(t.blockhash); hit = true; break;
+                    }
+                    if (hit) continue;
+                    if (s.length >= 4 && B64.test(s)) st.RAW[t.txid] = { s, prev, bh: t.blockhash || null };
+                }
+            }
+            function endOk(b) {
+                try {
+                    const bin = atob(b), n = bin.length, c = i => bin.charCodeAt(n - i);
+                    if (b.startsWith('/9j/')) return c(2) === 0xff && c(1) === 0xd9;
+                    if (b.startsWith('iVBOR')) return c(8) === 0x49 && c(7) === 0x45 && c(6) === 0x4e && c(5) === 0x44;
+                    if (b.startsWith('JVBER')) return bin.slice(-1024).includes('%%EOF');
+                    return true;
+                } catch (e) { return false; }
+            }
+            function build(st) {
+                const items = [];
+                for (const key in st.SES) {
+                    const S = st.SES[key]; const miss = []; let b64 = '';
+                    for (let i = 0; i < S.n; i++) S.p[i] === undefined ? miss.push(i) : b64 += S.p[i];
+                    const kind = b64.startsWith('JVBER') ? 'pdf' : MAGIC.slice(0, 4).some(m => b64.startsWith(m)) ? 'img' : S.k;
+                    items.push({ key, k: kind, title: S.pre + ' ' + S.sid, n: S.n, have: S.n - miss.length, miss, b64: miss.length ? '' : b64, ok: !miss.length, S });
+                }
+                // rantai base64 mentah: transaksi berurutan via input (vin) -> output
+                const nx = {}, hp = new Set(), groups = [];
+                for (const id in st.RAW) for (const p of st.RAW[id].prev) if (st.RAW[p]) { nx[p] = id; hp.add(id); }
+                for (const h of Object.keys(st.RAW).filter(i => !hp.has(i))) {
+                    let cur = h, g = null; const seen = new Set();
+                    while (cur && !seen.has(cur)) {
+                        seen.add(cur); const r = st.RAW[cur];
+                        if (MAGIC.some(m => r.s.startsWith(m))) { g = { ids: [], b64: '', bh: r.bh }; groups.push(g); }
+                        if (g) { g.ids.push(cur); g.b64 += r.s; }
+                        cur = nx[cur];
+                    }
+                }
+                groups.forEach(g => {
+                    const pdf = g.b64.startsWith('JVBER');
+                    items.push({ key: 'ch:' + g.ids[0], k: pdf ? 'pdf' : 'img', title: 'Rantai ' + g.ids[0].slice(0, 10) + '…', n: g.ids.length, have: g.ids.length, miss: [], b64: g.b64, ok: endOk(g.b64), chain: true, tx: g.ids[0], bh: g.bh });
+                });
+                return items;
+            }
+            async function scan(st, ids, progress) {
+                const list = ids.filter(i => !st.SCANNED.has(i)); let k = 0, d = 0;
+                await Promise.all(Array.from({ length: 8 }, async () => {
+                    while (k < list.length) {
+                        const id = list[k++];
+                        try { proc(st, await getTx(id)); st.SCANNED.add(id); } catch (e) { st.FAIL++; st.LAST = e.message; }
+                        d++; if (progress && (d % 5 === 0 || d === list.length)) progress(`Memeriksa transaksi ${d} dari ${list.length}...`);
+                    }
+                }));
+            }
+            async function collect(spec, progress) {
+                const ids = new Set(); let label = '';
+                if (spec.kind === 'tx') {
+                    progress('Mencari block dari TXID...');
+                    const t = await getTx(spec.id);
+                    if (!t.blockhash) throw Error('Transaksi itu belum terkonfirmasi di block. Tunggu 1 block lalu coba lagi.');
+                    (await blockTxs(t.blockhash)).forEach(i => ids.add(i)); label = 'block yang memuat transaksi tersebut';
+                } else if (spec.kind === 'addr') {
+                    progress('Mengambil daftar transaksi alamat...');
+                    const raw = await jget(`${EXPLORER}/ext/getaddresstxs/${spec.addr}/0/${MAX_ADDR_TX}`);
+                    const arr = Array.isArray(raw) ? raw : (raw.data || raw.records || []);
+                    arr.forEach(i => { const t = i.txid || (typeof i === 'string' ? i : null); if (t) ids.add(t); });
+                    label = `${ids.size} transaksi terbaru alamat tersebut`;
+                } else {
+                    let a = spec.a, z = spec.z;
+                    if (spec.kind === 'latest') { z = Number(await (await fetch(`${EXPLORER}/api/getblockcount`)).text()); a = Math.max(0, z - 19); }
+                    if (!Number.isInteger(a) || !Number.isInteger(z) || a < 0 || z < a) throw Error('Rentang block tidak valid (block akhir harus ≥ block awal).');
+                    if (z - a + 1 > MAX_BLOCKS) throw Error(`Rentang maksimal ${MAX_BLOCKS} block sekali cari. Untuk rentang lebih besar, bagi menjadi beberapa pencarian.`);
+                    for (let h = a; h <= z; h++) {
+                        progress(`Mengambil block ${h} (${h - a + 1} dari ${z - a + 1})...`);
+                        (await blockTxs(await blockHash(h))).forEach(i => ids.add(i));
+                    }
+                    label = a === z ? `block ${a}` : `block ${a} sampai ${z}`;
+                }
+                if (!ids.size) throw Error('Tidak ada transaksi untuk pencarian ini.');
+                return { ids: [...ids], label };
+            }
+            async function run(spec, progress) {
+                const st = newState();
+                const { ids, label } = await collect(spec, progress);
+                await scan(st, ids, progress);
+                let items = build(st);
+                // lengkapi otomatis: potongan hilang mungkin ada di block yang sama (untuk pencarian TXID/alamat)
+                if (spec.kind === 'tx' || spec.kind === 'addr') {
+                    const more = [];
+                    for (const it of items.filter(i => !i.ok && i.S)) for (const bh of it.S.blocks) {
+                        try { (await blockTxs(bh)).forEach(t => { if (!st.SCANNED.has(t) && more.length < MAX_FILL_TX) more.push(t); }); } catch (e) {}
+                    }
+                    if (more.length) { progress('Melengkapi potongan dari block terkait...'); await scan(st, more, progress); items = build(st); }
+                }
+                return { items, scanned: st.SCANNED.size, fail: st.FAIL, last: st.LAST, label };
+            }
+            return { run };
+        })();
+
+        const IMG_TYPES = [['iVBOR', 'image/png', 'png'], ['/9j/', 'image/jpeg', 'jpg'], ['UklGR', 'image/webp', 'webp'], ['R0lGOD', 'image/gif', 'gif']];
+
+        async function chainImages(spec, onProgress) {
+            const progress = m => { if (onProgress) onProgress(m); };
+            let res;
+            try { res = await ImgFinder.run(spec, progress); }
+            catch (e) { return `⚠️ ${esc(e.message)}`; }
+
+            const imgs = res.items.filter(i => i.k === 'img');
+            const pdfs = res.items.filter(i => i.k === 'pdf');
+            const shown = [], broken = [];
+            for (const it of imgs) {
+                const t = IMG_TYPES.find(x => it.b64 && it.b64.startsWith(x[0]));
+                if (!it.b64 || !t) { broken.push(it); continue; }
+                try {
+                    const bin = atob(it.b64), u = new Uint8Array(bin.length);
+                    for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+                    const url = URL.createObjectURL(new Blob([u], { type: t[1] }));
+                    shown.push({ it, url, ext: t[2], size: u.length });
+                } catch (e) { broken.push(it); }
+            }
+
+            let html = '';
+            if (shown.length) {
+                html += `🖼️ Ditemukan <strong>${shown.length}</strong> gambar utuh di ${esc(res.label)} (${fmtNum(res.scanned, 0)} transaksi diperiksa).<br>`;
+                const LIMIT = 6;
+                shown.slice(0, LIMIT).forEach(x => {
+                    const it = x.it;
+                    const ref = it.chain ? `${EXPLORER}/tx/${it.tx}` : (it.S && it.S.blocks.size ? `${EXPLORER}/block/${[...it.S.blocks][0]}` : EXPLORER);
+                    const fname = 'nux-' + it.title.replace(/\W/g, '') + '.' + x.ext;
+                    html += `<div class="img-card"><a href="${x.url}" target="_blank" rel="noopener"><img src="${x.url}" alt="Gambar dari blockchain Nusachain" loading="lazy" onerror="this.outerHTML='<em>Data terbaca tetapi bukan gambar valid.</em>'"></a>`
+                        + `<small>${esc(it.title)} · ${it.n} ${it.chain ? 'transaksi' : 'potongan'} · ${fmtNum(x.size, 0)} byte${it.ok ? '' : ' · ⚠️ penanda akhir file tidak ditemukan, mungkin terpotong'}</small><br>`
+                        + `<a href="${x.url}" download="${esc(fname)}" class="btn-explorer"><i class="fa-solid fa-download"></i> Unduh</a> `
+                        + `<a href="${esc(ref)}" target="_blank" rel="noopener" class="btn-explorer"><i class="fa-solid fa-magnifying-glass"></i> Explorer</a></div>`;
+                });
+                if (shown.length > LIMIT) html += `<br><em>Menampilkan ${LIMIT} dari ${shown.length} gambar. Persempit rentang block untuk melihat sisanya.</em>`;
+                html += `<br><small style="color:#9ca3af">Gambar ditulis oleh pengguna jaringan dan tersimpan permanen di blockchain; isinya bukan tanggung jawab Nusachain.</small>`;
+            } else {
+                html += `❌ Tidak ditemukan gambar utuh di ${esc(res.label)} (${fmtNum(res.scanned, 0)} transaksi diperiksa).`;
+            }
+            const part = res.items.filter(i => !i.ok && i.k === 'img' && !i.b64);
+            if (part.length) {
+                html += `<br><br>⚠️ ${part.length} gambar belum utuh: ` + part.slice(0, 3).map(i => `${esc(i.title)} (${i.have} dari ${i.n} potongan)`).join(', ')
+                    + `. Potongan sisanya mungkin ada di block lain, coba perluas rentang block.`;
+            }
+            if (broken.length - part.length > 0 && broken.some(b => b.b64)) html += `<br><br>⚠️ Ada data yang terbaca tetapi formatnya tidak dikenali sebagai gambar.`;
+            if (pdfs.length) html += `<br><br>📄 Ditemukan juga <strong>${pdfs.length}</strong> data PDF. Bukalah lewat tool Baca-PDF.`;
+            if (res.fail) html += `<br><br>⚠️ ${res.fail} transaksi gagal dibaca (${esc(res.last)}). Coba lagi jika hasilnya belum lengkap.`;
+            return html;
+        }
+
+        function imagesHelp() {
+            return `🖼️ Saya bisa mencari gambar yang disimpan di blockchain lewat OP_RETURN. Contoh:<br>
+            • <em>cari gambar di block terbaru</em> (20 block terakhir)<br>
+            • <em>cari gambar di block 734</em><br>
+            • <em>gambar block 700 sampai 740</em> (maksimal 100 block)<br>
+            • <em>gambar pada transaksi</em> + TXID<br>
+            • <em>gambar di alamat</em> + alamat (300 transaksi terbaru)`;
         }
 
         function quickAsk(text) { userInput.value = text; sendMessage(); }
@@ -912,7 +1164,7 @@
             const chainIntent = detectChainIntent(text);
             if (chainIntent) {
                 const lid = appendMessage('TANYA NUSA 🙋‍♂️', '<span style="color:#10b981; font-style:italic;">Mengambil data langsung dari blockchain Nusachain...</span>', 'ai');
-                const rep = await chainHandle(chainIntent, text);
+                const rep = await chainHandle(chainIntent, text, m => { const e = document.getElementById(lid); if (e) e.innerHTML = `<span style="color:#10b981; font-style:italic;">${esc(m)}</span>`; });
                 document.getElementById(lid).innerHTML = `<strong>Tanya Nusa 🙋‍♂️:</strong><br>${rep}`;
                 chatBox.scrollTop = chatBox.scrollHeight;
                 return;
